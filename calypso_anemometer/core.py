@@ -80,7 +80,13 @@ class CalypsoDeviceApi:
         return self
 
     async def __aexit__(self, exc_type, exc_val, exc_tb):
-        await self.disconnect()
+        # Cancellation can arrive while a normal disconnect is already in progress.
+        disconnect = asyncio.create_task(self.disconnect())
+        try:
+            await asyncio.shield(disconnect)
+        except asyncio.CancelledError:
+            await disconnect
+            raise
         if exc_val is not None:  # pragma: no cover
             raise exc_val
 

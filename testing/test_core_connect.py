@@ -122,3 +122,23 @@ async def test_connect_disconnect_failure(mocker: MockerFixture, caplog):
     assert "Connecting to device at 'bar' with adapter 'hci0'" in caplog.messages
     assert "Disconnecting" in caplog.messages
     assert "Disconnect failed" in caplog.messages
+
+
+@pytest.mark.asyncio
+async def test_disconnect_finishes_before_cancellation_propagates(mocker: MockerFixture):
+    owner = asyncio.current_task()
+    finished = asyncio.Event()
+
+    async def disconnect():
+        owner.cancel()
+        await asyncio.sleep(0)
+        finished.set()
+
+    mocker.patch("calypso_anemometer.core.BleakClient.connect", AsyncMock())
+    close = mocker.patch("calypso_anemometer.core.BleakClient.disconnect", side_effect=disconnect)
+    with pytest.raises(asyncio.CancelledError):
+        async with CalypsoDeviceApi(ble_address="bar"):
+            pass
+
+    close.assert_awaited_once()
+    assert finished.is_set()
